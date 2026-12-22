@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Film template</title>
+<!-- Install once in the project folder: npm i gsap playwright -->
+<script src="node_modules/gsap/dist/gsap.min.js"></script>
+<script src="node_modules/gsap/dist/MotionPathPlugin.min.js"></script>
+<style>
+/* Two meaning colours + a warm accent. Fonts must be local (no network while rendering). */
+:root{--bg:#0f0d0c;--panel:#1d1917;--line:#2f2825;--txt:#f4ebe6;--mute:#9d918c;--a:#13a3ae;--b:#e0456f;--warm:#e2b04a;--mono:"DejaVu Sans Mono",monospace}
+*{box-sizing:border-box}
+html,body{margin:0;width:1920px;height:1080px;overflow:hidden;background:var(--bg);color:var(--txt);font-family:Inter,"Helvetica Neue",Arial,sans-serif}
+.layer{position:absolute;left:0;top:0;width:1920px;height:1080px;opacity:0;overflow:hidden}
+#world{opacity:1;transform-origin:0 0;background:radial-gradient(ellipse at 50% 40%,#1c1715 0%,#0f0d0c 70%);overflow:visible}
+.sup{position:absolute;opacity:0;font-weight:800;letter-spacing:-.02em;line-height:1.05;z-index:20}
+.sup .w{display:inline-block;white-space:pre}
+em{font-style:normal;color:var(--b)} em.a{color:var(--a)}
+.type{display:inline-block;overflow:hidden;white-space:pre;vertical-align:bottom;width:0}
+#black{position:absolute;inset:0;background:#000;z-index:30;opacity:1}
+#vig{position:absolute;inset:0;z-index:40;background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.45) 100%)}
+svg text{font-family:inherit}
+.lbl{font-size:18px;fill:#c9bdb7;text-anchor:middle}
+</style>
+</head>
+<body>
+
+<!-- LAYER: a world the camera can move over (1920x1080 coordinates) -->
+<div class="layer" id="world">
+ <svg width="1920" height="1080" viewBox="0 0 1920 1080" style="position:absolute;left:0;top:0">
+  <defs>
+   <filter id="glow" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="7" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+   <pattern id="dots" width="40" height="40" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.6" fill="#2a2421"/></pattern>
+  </defs>
+  <rect width="1920" height="1080" fill="url(#dots)"/>
+  <line x1="80" y1="860" x2="1840" y2="860" stroke="#2f2825" stroke-width="3"/>
+  <g id="hub"><rect x="760" y="110" width="400" height="110" rx="16" fill="rgba(19,163,174,.12)" stroke="#13a3ae" stroke-width="3"/>
+   <text x="960" y="175" text-anchor="middle" font-size="32" font-weight="800" fill="#f4ebe6">Hub</text></g>
+  <g id="links"></g><g id="nodes"></g>
+  <path id="route" d="M500 700 C 700 300, 1300 150, 1650 260" fill="none" stroke="none"/>
+  <path id="trail" d="M500 700 C 700 300, 1300 150, 1650 260" fill="none" stroke="#e0456f" stroke-width="3" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1" opacity=".6"/>
+  <g id="pkt" opacity="0"><circle r="22" fill="rgba(224,69,111,.25)"/><circle r="12" fill="#e0456f" filter="url(#glow)"/></g>
+ </svg>
+</div>
+
+<!-- LAYER: a close-up with typed code -->
+<div class="layer" id="close" style="background:#191513">
+ <div style="position:absolute;left:360px;top:260px;width:1200px;background:#1f1b1a;border-radius:16px;padding:34px 40px;font:30px/1.7 var(--mono)">
+  <div style="color:#8b7f7a"># one ordinary line</div>
+  <div><span class="type">result = do_the_thing(<span style="color:#f2c879">"quickly"</span>)</span></div>
+ </div>
+</div>
+
+<!-- LAYER: titles / end card (solid background so nothing shows through) -->
+<div class="layer" id="title" style="background:var(--bg);z-index:25;display:flex;flex-direction:column;align-items:center;justify-content:center">
+ <div id="wm" style="font-size:160px;font-weight:800;letter-spacing:-.04em">Product</div>
+ <div class="kin" id="tag" style="font-size:54px;font-weight:800;margin-top:50px">One promise. <em class="a">Said simply.</em></div>
+</div>
+
+<!-- SUPERS (big kinetic text) -->
+<div class="sup kin" id="s1" style="left:0;right:0;top:950px;text-align:center;font-size:60px">Set the scene in five words.</div>
+<div id="scrim" style="position:absolute;left:0;right:0;bottom:0;height:360px;background:linear-gradient(transparent,rgba(10,8,7,.92) 60%);z-index:19;opacity:0"></div>
+<div class="sup kin" id="s2" style="left:0;right:0;top:900px;text-align:center;font-size:100px">Then <em>something</em> happens.</div>
+
+<div id="black"></div><div id="vig"></div>
+
+<script>
+gsap.registerPlugin(MotionPathPlugin);
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const NS='http://www.w3.org/2000/svg';
+function el(tag,attrs,parent,html){const e=document.createElementNS(NS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(html)e.innerHTML=html;parent.appendChild(e);return e}
+
+// ---------- build static content ----------
+const NODES=[[300,700,'alpha'],[620,620,'beta'],[1100,660,'gamma'],[1500,600,'delta']];
+NODES.forEach(([x,y,l])=>{
+  el('path',{d:`M960 220 C 960 330, ${x} ${y-220}, ${x} ${y-24}`,class:'lk',fill:'none',stroke:'#13a3ae','stroke-width':2,opacity:.45,pathLength:1,'stroke-dasharray':1,'stroke-dashoffset':1},$('#links'));
+  el('g',{class:'node',transform:`translate(${x},${y})`},$('#nodes'),`<circle r="15" fill="#13a3ae" filter="url(#glow)"/><text class="lbl" y="42">${l}</text>`)});
+
+// split .kin text into word spans (keeps <em> colour spans)
+$$('.kin').forEach(k=>{const out=[];const split=(txt,into)=>txt.split(/(\s+)/).forEach(p=>{if(!p)return;if(/^\s+$/.test(p))into.push(document.createTextNode(p));else{const s=document.createElement('span');s.className='w';s.textContent=p;into.push(s)}});
+  k.childNodes.forEach(n=>{if(n.nodeType===3)split(n.textContent,out);else{const c=n.cloneNode(false),parts=[];split(n.textContent,parts);parts.forEach(p=>c.appendChild(p));out.push(c)}});
+  k.innerHTML='';out.forEach(o=>k.appendChild(o))});
+// wordmark letters
+{const wm=$('#wm'),t=wm.textContent;wm.textContent='';t.split('').forEach(c=>{const s=document.createElement('span');s.style.display='inline-block';s.className='ch';s.textContent=c;wm.appendChild(s)})}
+
+// ---------- measure layout here, BEFORE tweens move anything ----------
+
+// ---------- helpers ----------
+const tl=gsap.timeline({paused:true});
+const cam=(px,py,s)=>{let x=960-px*s,y=540-py*s;x=Math.min(0,Math.max(1920-1920*s,x));y=Math.min(0,Math.max(1080-1080*s,y));return{x,y,scale:s}};
+const show=(sel,at,d=.6)=>tl.fromTo(sel,{opacity:0},{opacity:1,duration:d,ease:'none'},at);
+const hide=(sel,at,d=.6)=>tl.to(sel,{opacity:0,duration:d,ease:'none'},at);
+const pop=(sel,at,o={})=>tl.fromTo(sel,{opacity:0,y:30},{opacity:1,y:0,duration:.6,ease:'power3.out',...o},at);
+const words=(sel,at,st=.09)=>{tl.set(sel,{opacity:1},at);tl.fromTo($$(sel+' .w'),{opacity:0,y:40,filter:'blur(8px)'},{opacity:1,y:0,filter:'blur(0px)',duration:.55,stagger:st,ease:'power3.out'},at)};
+const typeIn=(elm,at,d)=>{const n=elm.textContent.length;tl.fromTo(elm,{width:'0ch'},{width:n+'ch',duration:d,ease:`steps(${n})`},at)};
+
+// ---------- the film: absolute times in seconds ----------
+const TOTAL=14;
+// idle loop example: finite repeats only
+tl.fromTo('.node circle',{opacity:.6},{opacity:1,duration:.8,stagger:{each:.2,repeat:16,yoyo:true}},0);
+
+// 0-5 cold open: close on a detail, pull out, things light up
+tl.set('#world',cam(300,700,2.4),0);
+hide('#black',0,1.2);
+tl.to('#world',{...cam(960,540,1),duration:4,ease:'power2.inOut'},1.0);
+tl.fromTo('.node',{opacity:0,scale:0,transformOrigin:'50% 50%'},{opacity:1,scale:1,duration:.5,stagger:.3,ease:'back.out(2.5)'},1.6);
+tl.to('.lk',{strokeDashoffset:0,duration:.8,stagger:.3},1.9);
+words('#s1',2.4);hide('#s1',4.8,.4);
+
+// 5-8 close-up through black
+tl.to('#black',{opacity:1,duration:.4},5.0);
+tl.set('#close',{opacity:1},5.4);hide('#black',5.4,.4);
+typeIn($('#close .type'),5.9,1.3);
+tl.to('#black',{opacity:1,duration:.4},7.6);
+
+// 8-11 consequence on the world
+tl.set('#close',{opacity:0},8.0);tl.set('#world',cam(500,700,1.6),8.0);hide('#black',8.0,.4);
+tl.set('#pkt',{opacity:1},8.3);
+tl.to('#pkt',{motionPath:{path:'#route'},duration:2.2,ease:'power1.inOut'},8.3);
+tl.to('#trail',{strokeDashoffset:0,duration:2.2,ease:'power1.inOut'},8.3);
+tl.to('#world',{...cam(1100,450,1.2),duration:2.2,ease:'power1.inOut'},8.3);
+show('#scrim',8.6,.4);words('#s2',8.8,.15);hide('#s2',10.8,.4);hide('#scrim',10.9,.3);
+
+// 11-14 reveal / end card
+tl.set('#title',{opacity:1},11.2);
+tl.fromTo('#wm .ch',{opacity:0,y:60,filter:'blur(14px)'},{opacity:1,y:0,filter:'blur(0px)',duration:.7,stagger:.07,ease:'power3.out'},11.3);
+tl.set('#tag',{opacity:1},12.1);tl.fromTo('#tag .w',{opacity:0,y:30},{opacity:1,y:0,duration:.5,stagger:.12},12.1);
+tl.to('#black',{opacity:1,duration:.5},TOTAL-.5);
+tl.set({},{},TOTAL);
+
+// ---------- contract with the renderer ----------
+window.TOTAL=TOTAL;
+window.setT=t=>{tl.time(t,true)};   // braces: must return nothing
+window.setT(0);
+</script>
+</body>
+</html>
