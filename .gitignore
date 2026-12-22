@@ -1,0 +1,5 @@
+node_modules/
+*_segments/
+stills/
+*.mp4
+*_check.jpg
